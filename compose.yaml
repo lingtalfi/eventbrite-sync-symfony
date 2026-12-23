@@ -1,0 +1,16 @@
+# Local database matching the production stack (MariaDB). Tests use SQLite by default;
+# CI runs the suite against both.
+services:
+  database:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: app
+      MARIADB_USER: app
+      MARIADB_PASSWORD: app
+      MARIADB_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 10

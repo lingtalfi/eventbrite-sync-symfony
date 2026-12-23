@@ -1,0 +1,29 @@
+framework:
+    messenger:
+        failure_transport: failed
+
+        transports:
+            # Doctrine transport: no extra infrastructure. Consumed by a cron line with a time limit:
+            #   bin/console messenger:consume async --time-limit=55 --limit=500
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    queue_name: eventbrite
+                retry_strategy:
+                    max_retries: 5
+                    delay: 2000      # 2 s, 4 s, 8 s, 16 s, 32 s
+                    multiplier: 2
+                    max_delay: 60000
+            # Messages that failed every retry are kept here, visible and retryable:
+            #   bin/console messenger:failed:show / messenger:failed:retry
+            failed: 'doctrine://default?queue_name=failed'
+
+        routing:
+            App\Message\ProcessEventbriteWebhook: async
+
+when@test:
+    framework:
+        messenger:
+            transports:
+                async: 'in-memory://'
+                failed: 'in-memory://'

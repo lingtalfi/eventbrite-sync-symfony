@@ -1,0 +1,20 @@
+parameters:
+    # A webhook identical to one accepted within this window is treated as a replay.
+    # Later real changes are still caught: by the next webhook or by reconciliation.
+    app.webhook_replay_window: '10 minutes'
+
+framework:
+    http_client:
+        scoped_clients:
+            # The only HTTP client the integration uses. Its base URI is fixed, so no code path
+            # can send a request (with a token) to a host taken from a webhook payload.
+            eventbrite.client:
+                base_uri: 'https://www.eventbriteapi.com'
+                timeout: 10
+                headers:
+                    Accept: 'application/json'
+
+when@test:
+    framework:
+        http_client:
+            mock_response_factory: App\Tests\Support\EventbriteApiStub

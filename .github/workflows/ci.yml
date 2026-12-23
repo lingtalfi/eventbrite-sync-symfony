@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, mariadb]
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: app_test
+          MARIADB_USER: app
+          MARIADB_PASSWORD: app
+          MARIADB_ROOT_PASSWORD: root
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, pdo_mysql, sodium
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - name: Point the test suite at MariaDB
+        if: matrix.database == 'mariadb'
+        run: echo 'DATABASE_URL=mysql://app:app@127.0.0.1:3306/app_test?serverVersion=10.11.2-MariaDB&charset=utf8mb4' >> .env.test.local
+      - run: php bin/console lint:container --env=test
+      - run: php bin/console doctrine:schema:validate --skip-sync --env=test
+      - name: Apply the MariaDB migration and check it matches the mapping exactly
+        if: matrix.database == 'mariadb'
+        # dev env: the real Messenger transports (Doctrine) are part of the expected schema
+        env:
+          DATABASE_URL: 'mysql://app:app@127.0.0.1:3306/app_test?serverVersion=10.11.2-MariaDB&charset=utf8mb4'
+        run: |
+          php bin/console doctrine:migrations:migrate --no-interaction --env=dev
+          php bin/console doctrine:schema:update --dump-sql --env=dev
+          php bin/console doctrine:schema:validate --env=dev
+      - run: php vendor/bin/phpunit
+
+  static-analysis:
+    name: PHPStan (level 8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      - run: php bin/console cache:warmup --env=test
+      - run: php vendor/bin/phpstan analyse --no-progress
